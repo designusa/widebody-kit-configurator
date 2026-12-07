@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description"
+    content="Interactive 3D Model Configurator - Upload, customize, and export 3D models with real-time color and material changes" />
+  <meta name="keywords" content="3D configurator, model viewer, Three.js, 3D customization" />
+  <title>3D Model Configurator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    /* V116-UNIVERSAL: Simplified Elegant Pre-Loader */
+    #__preloader {
+      position: fixed;
+      inset: 0;
+      z-index: 999999;
+      background: #050508;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      transition: opacity 0.6s ease;
+    }
+
+    #__preloader.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #__preloader.hidden {
+      display: none;
+    }
+
+    .pl-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      animation: pl-fade-in 0.8s ease-out both;
+    }
+
+    .pl-loader {
+      width: 60px;
+      height: 60px;
+      border: 3px solid rgba(255, 255, 255, 0.05);
+      border-top-color: #4d7cfe;
+      border-radius: 50%;
+      animation: pl-spin 1s linear infinite;
+      box-shadow: 0 0 20px rgba(77, 124, 254, 0.2);
+    }
+
+    .pl-brand {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.3em;
+      color: #fff;
+      text-transform: uppercase;
+    }
+
+    .pl-dot {
+      color: #4d7cfe;
+    }
+
+    .pl-track {
+      width: 200px;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .pl-fill {
+      width: 0%;
+      height: 100%;
+      background: #4d7cfe;
+      box-shadow: 0 0 10px #4d7cfe;
+      transition: width 0.3s ease;
+    }
+
+    .pl-status {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      color: rgba(255, 255, 255, 0.4);
+      text-transform: uppercase;
+    }
+
+    @keyframes pl-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @keyframes pl-fade-in {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+  </style>
+  <script>
+    // V22-FINAL: Pre-loader controller
+    console.log('%c笨・V22-FINAL-PRODUCTION LOADED', 'color:lime;font-weight:bold;font-size:14px;');
+    let __plProgress = 0;
+    window.__setPreLoaderProgress = function (pct, label) {
+      __plProgress = pct;
+      const fill = document.getElementById('__pl_fill');
+      const dot = document.getElementById('__pl_dot');
+      const pctEl = document.getElementById('__pl_pct');
+      const statusEl = document.getElementById('__pl_status_label');
+      if (fill) fill.style.width = pct + '%';
+      if (dot) dot.style.left = pct + '%';
+      if (pctEl) pctEl.textContent = Math.round(pct) + '%';
+      if (statusEl && label) statusEl.textContent = label;
+    };
+    window.__hidePreLoader = function () {
+      window.__setPreLoaderProgress(100);
+      const pl = document.getElementById('__preloader');
+      if (pl) {
+        pl.classList.add('fade-out');
+        setTimeout(() => pl.classList.add('hidden'), 700);
+      }
+    };
+
+    // Animate progress bar during JS load (~0->40% over 0.5s)
+    let __autoInterval = setInterval(() => {
+      if (__plProgress >= 40) { clearInterval(__autoInterval); return; }
+      __plProgress = Math.min(__plProgress + 3.0, 40);
+      if (window.__setPreLoaderProgress) window.__setPreLoaderProgress(__plProgress, 'INITIALIZING ENGINE');
+    }, 30);
+  </script>
+  <!-- V81: Removed massive initial preloads. Safari caches these in memory twice, causing immediate OOM crashes on iPhones. Let JS load them iteratively instead. -->
+
+  <!-- V138: DEEP iOS CRASH PREVENTION — WebGL Context Override + DPR Cap -->
+  <!-- This MUST run before the React bundle. It intercepts WebGL at the browser API level
+       so Three.js can NEVER request heavy GPU settings on iOS, regardless of its own code. -->
+  <script>
+    (function () {
+      var ua = navigator.userAgent || '';
+      var isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+
+      if (!isIOS) return; // Desktop and Android are fine — only intercept on iPhone/iPad
+
+      // ── 1. Cap devicePixelRatio to 1.5 on iOS ────────────────────────────────
+      // Three.js reads window.devicePixelRatio to set the renderer resolution.
+      // iPhones report 3x DPR which causes 3× the GPU memory usage → OOM crash.
+      // Capping to 1.5 gives good sharpness without the memory spike.
+      try {
+        var _realDPR = window.devicePixelRatio || 2;
+        var _safeDPR = Math.min(_realDPR, 1.5);
+        Object.defineProperty(window, 'devicePixelRatio', {
+          get: function () { return _safeDPR; },
+          configurable: true
+        });
+        window.__WBK_REAL_DPR = _realDPR;
+        window.__WBK_CAPPED_DPR = _safeDPR;
+        console.log('[V138] iOS devicePixelRatio capped: ' + _realDPR + 'x → ' + _safeDPR + 'x');
+      } catch (e) {
+        console.warn('[V138] DPR cap failed:', e);
+      }
+
+      // ── 2. Intercept WebGL context creation and getParameter ─────────────────
+      // Three.js calls canvas.getContext('webgl2', { antialias: true, ... }).
+      // We override HTMLCanvasElement.prototype.getContext to silently downgrade
+      // the context attributes to mobile-safe values before passing them to WebKit.
+      try {
+        var _origGetContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+          if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
+            // Start with whatever the caller requested, then override the risky bits
+            var safe = Object.assign({}, attrs || {});
+            safe.antialias = false;   // Antialias costs 4–8× GPU memory on Retina
+            safe.powerPreference = 'low-power';  // Uses integrated GPU, not discrete
+            safe.preserveDrawingBuffer = false; // Don't keep a copy of every frame
+            safe.stencil = false;    // Rarely needed, wastes memory
+            safe.failIfMajorPerformanceCaveat = false; // Don't refuse to render
+            return _origGetContext.call(this, type, safe);
+          }
+          return _origGetContext.call(this, type, attrs);
+        };
+
+        // ★ ULTIMATE TEXTURE VRAM PROTECTION ★
+        // Lying to Three.js about MAXIMUM_TEXTURE_SIZE forces it to downscale
+        // massive 4K textures (67MB in VRAM) down to 1024x1024 (4MB in VRAM) via CPU
+        // BEFORE sending them to the GPU. This cuts texture memory by up to 94%.
+        function hookGetParameter(prototype) {
+          if (!prototype) return;
+          var _origGetParameter = prototype.getParameter;
+          prototype.getParameter = function (pname) {
+            // 3379 = gl.MAX_TEXTURE_SIZE
+            // 34024 = gl.MAX_CUBE_MAP_TEXTURE_SIZE
+            // 34076 = gl.MAX_3D_TEXTURE_SIZE
+            if (pname === 3379 || pname === 34024 || pname === 34076) {
+              return 1024; // Limit to 1K textures on iOS
+            }
+            return _origGetParameter.call(this, pname);
+          };
+        }
+
+        if (typeof WebGLRenderingContext !== 'undefined') hookGetParameter(WebGLRenderingContext.prototype);
+        if (typeof WebGL2RenderingContext !== 'undefined') hookGetParameter(WebGL2RenderingContext.prototype);
+
+        console.log('[V138] iOS WebGL context + getParameter interceptor installed (Max Texture = 1024).');
+      } catch (e) {
+        console.warn('[V138] WebGL override failed:', e);
+      }
+
+      // ── 3. WebGL Context-Loss Recovery Handler ────────────────────────────────
+      // If Safari does lose the WebGL context mid-session, we catch it and show
+      // our styled error UI instead of letting the canvas go black/blank.
+      document.addEventListener('webglcontextlost', function (e) {
+        e.preventDefault(); // Prevents the context from being permanently lost
+        console.warn('[V138] WebGL context lost — showing recovery UI.');
+        // Trigger our crash UI (defined in the V137 script block below)
+        setTimeout(function () {
+          if (window.__wbk_showCrashUI) {
+            window.__wbk_showCrashUI(
+              'Display Error',
+              'The 3D renderer lost its connection to the GPU. This usually happens when the model is too complex for iPhone memory.',
+              'Please reload the page and try a smaller model, or continue on a desktop browser.'
+            );
+          }
+        }, 500);
+      }, true);
+
+    })();
+  </script>
+
+  <!-- V137: iOS / Mobile Crash Prevention — Fetch Interceptor + OOM Guard -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ── 1. Device Detection ──────────────────────────────────────────────────
+      var ua = navigator.userAgent || '';
+      var isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+      var isAndroid = /Android/.test(ua);
+      var isMobile = isIOS || isAndroid;
+      var MAX_MOBILE_GLB_MB = 15; // Models above this will crash Safari on iOS
+
+      // Expose device flag globally so the React app can read it
+      window.__WBK_IS_MOBILE = isMobile;
+      window.__WBK_IS_IOS = isIOS;
+      window.__WBK_MAX_MODEL_MB = MAX_MOBILE_GLB_MB;
+
+      // ── 2. Styled Crash-Prevention UI ────────────────────────────────────────
+      function showCrashUI(title, message, subtitle) {
+        if (document.getElementById('__wbk-crash-ui')) return; // already shown
+        if (window.__hidePreLoader) window.__hidePreLoader();
+        // Also hide the preloader div directly
+        var pl = document.getElementById('__preloader');
+        if (pl) { pl.style.display = 'none'; }
+
+        var div = document.createElement('div');
+        div.id = '__wbk-crash-ui';
+        div.style.cssText = [
+          'position:fixed;inset:0;z-index:9999999',
+          'background:rgba(5,5,8,0.97)',
+          'display:flex;flex-direction:column;align-items:center;justify-content:center',
+          'color:white;font-family:"Inter",sans-serif;padding:24px;text-align:center',
+          'backdrop-filter:blur(12px)'
+        ].join(';');
+
+        div.innerHTML = '\
+          <div style="background:rgba(255,50,50,0.08);border:1px solid rgba(255,80,80,0.5);\
+               padding:32px 28px;border-radius:16px;max-width:480px;\
+               box-shadow:0 8px 40px rgba(255,50,50,0.15);">\
+            <svg style="width:56px;height:56px;margin-bottom:16px;color:#ff4444" fill="none" stroke="currentColor" viewBox="0 0 24 24">\
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"\
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667\
+                   1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>\
+            </svg>\
+            <h2 style="margin:0 0 12px;font-size:22px;font-weight:700;letter-spacing:-0.3px">' + title + '</h2>\
+            <p style="margin:0 0 16px;font-size:15px;color:#ccc;line-height:1.6">' + message + '</p>\
+            ' + (subtitle ? '<p style="margin:0 0 24px;font-size:13px;color:#777;line-height:1.5">' + subtitle + '</p>' : '') + '\
+            <button onclick="window.location.reload()"\
+              style="background:#fff;color:#000;border:none;padding:11px 28px;\
+                     border-radius:8px;font-weight:700;font-size:15px;cursor:pointer;\
+                     transition:opacity 0.2s;"\
+              onmouseover="this.style.opacity=0.85" onmouseout="this.style.opacity=1">\
+              Reload Page\
+            </button>\
+          </div>';
+
+        document.body.appendChild(div);
+      }
+
+      // Expose globally so the V138 WebGL interceptor (separate IIFE) can call it
+      window.__wbk_showCrashUI = showCrashUI;
+
+      // ── 3. Fetch Interceptor — blocks heavy GLB downloads before they start ──
+      // IMPORTANT: Only intercepts .glb/.gltf URLs. All other fetches pass through untouched.
+      // Uses direct arg1/arg2 variables instead of .apply() to prevent TypeError on older iOS Safari.
+      if (isMobile) {
+        var _origFetch = window.fetch;
+        window.fetch = function () {
+          // fetch() only ever takes a max of 2 arguments: resource and init options.
+          // Capturing them directly avoids Array.slice and .apply() which crashes Safari 14/15 WebKit.
+          var arg1 = arguments[0];
+          var arg2 = arguments[1];
+
+          var url = '';
+          try {
+            if (typeof arg1 === 'string') url = arg1;
+            else if (arg1 && arg1.url) url = arg1.url;
+          } catch (e) { }
+
+          // Only intercept 3D model file fetches
+          if (url && /\.(glb|gltf)(\?|$)/i.test(url)) {
+            return _origFetch(url, { method: 'HEAD' })
+              .then(function (headRes) {
+                // HEAD failed (non-200) → just do the original fetch normally
+                if (!headRes.ok) return _origFetch(arg1, arg2);
+
+                var cl = headRes.headers.get('content-length');
+                if (cl && parseInt(cl, 10) > MAX_MOBILE_GLB_MB * 1024 * 1024) {
+                  var mb = (parseInt(cl, 10) / 1024 / 1024).toFixed(1);
+                  showCrashUI(
+                    'Model Too Heavy for Mobile',
+                    'This 3D model is <b>' + mb + ' MB</b>. Safari on iPhone strictly limits WebGL memory &mdash; loading it would crash your browser.',
+                    'To view it, please use a Desktop computer. Alternatively, the model can be re-uploaded after optimization to under ' + MAX_MOBILE_GLB_MB + ' MB.'
+                  );
+                  return Promise.reject(new Error('WBK_CRASH_PREVENT: Model too heavy (' + mb + 'MB) for mobile Safari.'));
+                }
+                // Size is OK — proceed with the original fetch using the ORIGINAL args
+                return _origFetch(arg1, arg2);
+              })
+              .catch(function (e) {
+                // Re-throw our own intentional cancellations
+                if (e && e.message && e.message.indexOf('WBK_CRASH_PREVENT') !== -1) throw e;
+                // HEAD request failed for any other reason (CORS, network, etc.)
+                // → fall back and perform the original fetch so nothing breaks
+                return _origFetch(arg1, arg2);
+              });
+          }
+
+          // Not a .glb/.gltf URL → pass through completely unchanged
+          return _origFetch(arg1, arg2);
+        };
+      }
+
+
+      // ── 4. WebGL OOM / Context-Loss Global Error Catcher ─────────────────────
+      window.addEventListener('error', function (e) {
+        var msg = (e && e.message) ? e.message.toLowerCase() : '';
+        var oomKeywords = ['webgl', 'context lost', 'out of memory', 'oom', 'gpu', 'memory'];
+        if (oomKeywords.some(function (k) { return msg.indexOf(k) !== -1; })) {
+          showCrashUI(
+            'Rendering Error',
+            'The 3D engine ran out of GPU memory. This can happen when a model is too large for your device.',
+            'Try reloading, or use a desktop browser for the best experience.'
+          );
+        }
+      });
+
+      window.addEventListener('unhandledrejection', function (e) {
+        var msg = '';
+        try { msg = (e.reason && e.reason.message) ? e.reason.message.toLowerCase() : ''; } catch (_) { }
+        if (msg.indexOf('webgl') !== -1 || msg.indexOf('context') !== -1) {
+          showCrashUI(
+            'Rendering Error',
+            'The 3D engine encountered a GPU error. The model may be too complex for this device.',
+            'Please try reloading the page or switch to a desktop browser.'
+          );
+        }
+      });
+
+    })();
+  </script>
+
+  <script type="module" crossorigin src="./assets/index-DvCkHCs3.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/react-vendor-C0Dkio3Y.js">
+  <link rel="modulepreload" crossorigin href="./assets/three-vendor-6G1D58ze.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-CL319dNg.css">
+</head>
+
+<body>
+  <!-- V116-UNIVERSAL: Simplified HTML Pre-Loader -->
+  <div id="__preloader">
+    <div class="pl-card">
+      <div class="pl-loader"></div>
+      <div class="pl-brand">WIDEBODY<span class="pl-dot">&middot;</span>KIT</div>
+      <div class="pl-track">
+        <div class="pl-fill" id="__pl_fill"></div>
+      </div>
+      <div class="pl-status" id="__pl_status_label">INITIALIZING ENGINE</div>
+    </div>
+  </div>
+
+  <div id="root"></div>
+</body>
+
+</html>
